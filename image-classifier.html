@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <title>اختبار نموذج الصور</title>
+</head>
+<body>
+  <h2>اختبار نموذج Teachable Machine باستخدام صورة</h2>
+
+  <!-- زر اختيار صورة من الجهاز -->
+  <input type="file" accept="image/*" onchange="previewAndPredict(event)"><br><br>
+
+  <!-- مكان عرض الصورة المختارة -->
+  <img id="image-preview" src="#" alt="الصورة المختارة" style="max-width: 300px; display: none;"><br><br>
+
+  <!-- مكان عرض النتائج -->
+  <div id="label-container"></div>
+
+  <!-- مكتبات TensorFlow و Teachable Machine -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+  <script>
+    // رابط النموذج الخاص بك (سواء محلي أو رابط Google)
+    const URL = "./my_model/";
+    let model, labelContainer, maxPredictions;
+
+    async function loadModel() {
+      const modelURL = URL + "model.json";
+      const metadataURL = URL + "metadata.json";
+      model = await tmImage.load(modelURL, metadataURL);
+      maxPredictions = model.getTotalClasses();
+
+      labelContainer = document.getElementById("label-container");
+      labelContainer.innerHTML = "";
+      for (let i = 0; i < maxPredictions; i++) {
+        labelContainer.appendChild(document.createElement("div"));
+      }
+    }
+
+    // تحميل النموذج فور فتح الصفحة
+    loadModel();
+
+    // معالجة الصورة والتوقع
+    async function previewAndPredict(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const imgElement = document.getElementById("image-preview");
+      imgElement.src = URL.createObjectURL(file);
+      imgElement.style.display = "block";
+
+      // الانتظار حتى اكتمال تحميل الصورة في الصفحة
+      imgElement.onload = async () => {
+        if (!model) await loadModel();
+        
+        // إدخال عنصر الصورة مباشرة إلى الدالة predict
+        const prediction = await model.predict(imgElement);
+        
+        for (let i = 0; i < maxPredictions; i++) {
+          const classPrediction =
+            prediction[i].className + ": " + (prediction[i].probability * 100).toFixed(2) + "%";
+          labelContainer.childNodes[i].innerHTML = classPrediction;
+        }
+      };
+    }
+  </script>
+</body>
+</html>
