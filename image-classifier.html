@@ -11,9 +11,10 @@
   <input type="file" accept="image/*" onchange="previewAndPredict(event)"><br><br>
 
   <!-- مكان عرض الصورة المختارة -->
-  <img id="image-preview" src="#" alt="الصورة المختارة" style="max-width: 300px; display: none;"><br><br>
+  <img id="image-preview" alt="الصورة المختارة" style="max-width: 300px; display: none;"><br><br>
 
   <!-- مكان عرض النتائج -->
+  <p id="prediction-status" role="status"></p>
   <div id="label-container"></div>
 
   <!-- مكتبات TensorFlow و Teachable Machine -->
@@ -21,48 +22,68 @@
   <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
 
   <script>
-    // رابط النموذج الخاص بك (سواء محلي أو رابط Google)
-    const URL = "./my_model/";
-    let model, labelContainer, maxPredictions;
+    const MODEL_BASE = "./my_model/";
+    const preview = document.getElementById("image-preview");
+    const labels = document.getElementById("label-container");
+    const status = document.getElementById("prediction-status");
+    let modelRequest;
+    let selection = 0;
 
-    async function loadModel() {
-      const modelURL = URL + "model.json";
-      const metadataURL = URL + "metadata.json";
-      model = await tmImage.load(modelURL, metadataURL);
-      maxPredictions = model.getTotalClasses();
-
-      labelContainer = document.getElementById("label-container");
-      labelContainer.innerHTML = "";
-      for (let i = 0; i < maxPredictions; i++) {
-        labelContainer.appendChild(document.createElement("div"));
+    function getModel() {
+      if (!modelRequest) {
+        modelRequest = Promise.resolve()
+          .then(() => tmImage.load(MODEL_BASE + "model.json", MODEL_BASE + "metadata.json"))
+          .catch((error) => {
+            modelRequest = undefined;
+            throw error;
+          });
       }
+      return modelRequest;
     }
 
-    // تحميل النموذج فور فتح الصفحة
-    loadModel();
+    function readImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener("load", () => resolve(reader.result));
+        reader.addEventListener("error", () => reject(reader.error));
+        reader.readAsDataURL(file);
+      });
+    }
 
-    // معالجة الصورة والتوقع
     async function previewAndPredict(event) {
       const file = event.target.files[0];
       if (!file) return;
 
-      const imgElement = document.getElementById("image-preview");
-      imgElement.src = URL.createObjectURL(file);
-      imgElement.style.display = "block";
+      const current = ++selection;
+      labels.replaceChildren();
+      preview.style.display = "none";
+      status.textContent = "جارٍ قراءة الصورة…";
 
-      // الانتظار حتى اكتمال تحميل الصورة في الصفحة
-      imgElement.onload = async () => {
-        if (!model) await loadModel();
-        
-        // إدخال عنصر الصورة مباشرة إلى الدالة predict
-        const prediction = await model.predict(imgElement);
-        
-        for (let i = 0; i < maxPredictions; i++) {
-          const classPrediction =
-            prediction[i].className + ": " + (prediction[i].probability * 100).toFixed(2) + "%";
-          labelContainer.childNodes[i].innerHTML = classPrediction;
-        }
-      };
+      try {
+        const image = new Image();
+        image.src = await readImage(file);
+        await image.decode();
+        if (current !== selection) return;
+
+        preview.src = image.src;
+        preview.style.display = "block";
+        status.textContent = "جارٍ تصنيف الصورة…";
+        const model = await getModel();
+        if (current !== selection) return;
+        const predictions = await model.predict(image);
+        if (current !== selection) return;
+
+        labels.replaceChildren(...predictions.map(({ className, probability }) => {
+          const row = document.createElement("div");
+          row.textContent = className + ": " + (probability * 100).toFixed(2) + "%";
+          return row;
+        }));
+        status.textContent = "";
+      } catch (error) {
+        if (current !== selection) return;
+        status.textContent = "تعذّر تصنيف الصورة. جرّب صورة صالحة وتأكد من توفر النموذج في my_model/.";
+        console.error("Image classification failed.", error);
+      }
     }
   </script>
 </body>
